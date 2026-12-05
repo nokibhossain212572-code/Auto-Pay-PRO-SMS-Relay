@@ -26,9 +26,10 @@ class SmsReceiver : BroadcastReceiver() {
         if (body.length !in 20..5000) return
 
         val identity = (address + " " + body).lowercase()
+        val senderDigits = address.filter { it.isDigit() }
         val method = when {
-            identity.contains("nagad") && !identity.contains("bkash") -> "Nagad"
-            identity.contains("bkash") && !identity.contains("nagad") -> "bKash"
+            identity.contains("nagad") || senderDigits == "16167" || senderDigits.endsWith("16167") -> "Nagad"
+            identity.contains("bkash") || senderDigits == "16247" || senderDigits.endsWith("16247") -> "bKash"
             else -> return
         }
 
