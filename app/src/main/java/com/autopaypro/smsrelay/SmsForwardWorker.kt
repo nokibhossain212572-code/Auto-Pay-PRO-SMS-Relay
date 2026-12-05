@@ -35,9 +35,10 @@ class SmsForwardWorker(context: Context, params: WorkerParameters) : Worker(cont
 
         // Verify the selected gateway against the SMS sender/body before forwarding.
         val identity = (smsAddress + " " + raw).lowercase()
+        val senderDigits = smsAddress.filter { it.isDigit() }
         val gatewayMatches = when (method) {
-            "bKash" -> identity.contains("bkash")
-            "Nagad" -> identity.contains("nagad")
+            "bKash" -> identity.contains("bkash") || senderDigits == "16247" || senderDigits.endsWith("16247")
+            "Nagad" -> identity.contains("nagad") || senderDigits == "16167" || senderDigits.endsWith("16167")
             else -> false
         }
         if (!gatewayMatches) return Result.failure()
