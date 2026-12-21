@@ -1,37 +1,28 @@
-# Auto Pay PRO SMS Relay
+# Device Monitor Pro
 
-Android companion app for forwarding incoming bKash and Nagad payment SMS to the Auto Pay PRO SMS Bridge.
+A transparent, consent-based Android device companion with a web administration console and API.
 
-## Setup
+## Privacy and safety model
+- Every device must be paired by its owner using a one-time code.
+- Location and usage access are opt-in, explained in-app, and can be revoked by the device owner.
+- Camera access is never automatic or hidden. A camera session can only begin from a visible, user-confirmed screen and must show an active-session indicator.
+- No stealth mode, hidden recording, credential collection, or bypass of Android permission controls.
+- Devices can unpair/revoke at any time. Sensitive events are audit logged.
 
-1. Build/install the latest APK from this repository's **Actions → Build Android APK** artifact.
-2. Open **Auto Pay PRO SMS Relay** on the phone that receives the bKash/Nagad payment SMS.
-3. In the Auto Pay PRO Admin Panel, open **SMS Manager → Generate Pairing Code**.
-4. Enter that one-time code in the Android app and tap **PAIR THIS PHONE**.
-5. Grant SMS permission. Keep mobile data/Wi-Fi enabled.
-6. The app queues each unique transaction in Android WorkManager and sends it to:
-   `/api/sms-bridge/verify`
-   using the paired device token. No webhook secret is manually entered in the APK.
+## Planned workspace
+- `app/`: Kotlin + Jetpack Compose Android client.
+- `backend/`: Node.js API, JWT authentication, pairing, device telemetry, consent and audit records.
+- `admin-dashboard/`: React/Vite management console.
+- `.github/workflows/`: CI build and test pipelines.
 
-## Payment verification
-
-The API checks the official incoming-money SMS structure, provider, payer number, transaction ID, amount, and the user's active Add Balance request. An exact match within the five-minute request window is credited atomically. Duplicate transaction IDs are blocked. Late, mismatched, or unmatched messages are stored for Admin review and are not auto-credited.
-
-SMS notification matching is not the same as a direct provider settlement API. For financial-grade confirmation, independently reconcile against the bKash/Nagad account statement.
-
-## Build locally
-
+## Android build
 Requires JDK 17 and Gradle 8.9:
-
 ```bash
 gradle assembleDebug
 ```
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+## Configuration
+Backend secrets are supplied through environment variables; never commit production credentials. See `backend/.env.example`.
 
-## Security
-
-- Pairing codes are single-use and expire automatically.
-- The long-lived device token is stored in the Android app's private preferences and can be revoked from Admin SMS Manager.
-- Never share OTPs, PINs, or account passwords.
-- Use only on the phone that receives the payment notification SMS.
+## Current status
+The Android project is being migrated from the previous SMS Relay app. Features are implemented and tested incrementally; do not treat a successful APK build as proof that a backend deployment is configured.
