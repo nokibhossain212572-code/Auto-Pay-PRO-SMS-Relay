@@ -1,4 +1,4 @@
-name: Build Device Monitor Pro
+name: Build Device Monitor Pro and Admin APKs
 on:
   push:
     branches: [ main, 'feature/**' ]
@@ -14,14 +14,29 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle assembleDebug
+      - name: Build private admin dashboard web assets
+        working-directory: admin-dashboard
+        run: |
+          npm install
+          npm run build
+      - name: Package dashboard into standalone Admin APK
+        run: |
+          mkdir -p adminapp/src/main/assets/site
+          cp -R admin-dashboard/dist/. adminapp/src/main/assets/site/
+      - name: Build both Android applications
+        run: gradle :app:assembleDebug :adminapp:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: device-monitor-pro-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: device-monitor-pro-user-and-admin-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            adminapp/build/outputs/apk/debug/adminapp-debug.apk
           if-no-files-found: error
   dashboard:
     runs-on: ubuntu-latest
