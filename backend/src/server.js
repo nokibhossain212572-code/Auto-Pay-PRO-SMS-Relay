@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 
@@ -18,6 +18,26 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 const auth=(req,res,next)=>{try{const h=req.headers.authorization||'';req.user=jwt.verify(h.replace(/^Bearer /,''),secret);next()}catch{return res.status(401).json({error:'Authentication required'})}};
 const safeUser=u=>({id:u.id,email:u.email});
 app.get('/health',(_,res)=>res.json({ok:true,service:'Device Monitor Pro API'}));
+const adminPinAttempts = new Map();
+app.post('/api/admin/login',(req,res)=>{
+ const p=z.object({code:z.string().regex(/^\\d{6}$/)}).safeParse(req.body);
+ if(!p.success)return res.status(400).json({error:'Enter your 6-digit administrator code'});
+ const configured=process.env.ADMIN_ACCESS_CODE||'';
+ if(!/^\\d{6}$/.test(configured))return res.status(503).json({error:'Admin code is not configured on the server'});
+ const key=req.ip||req.socket.remoteAddress||'unknown';
+ const now=Date.now(), state=adminPinAttempts.get(key)||{count:0,until:0};
+ if(state.until>now)return res.status(429).json({error:'Too many attempts. Try again in 15 minutes.'});
+ const supplied=createHash('sha256').update(p.data.code).digest();
+ const expected=createHash('sha256').update(configured).digest();
+ if(!timingSafeEqual(supplied,expected)){
+  state.count+=1;
+  if(state.count>=5){state.count=0;state.until=now+15*60_000;}
+  adminPinAttempts.set(key,state);
+  return res.status(401).json({error:'Incorrect administrator code'});
+ }
+ adminPinAttempts.delete(key);
+ return res.json({token:jwt.sign({admin:true,scope:'platform-admin'},secret,{expiresIn:'2h'})});
+});
 app.post('/api/auth/register',async(req,res)=>{const p=z.object({email:z.string().email().max(254),password:z.string().min(12).max(128)}).safeParse(req.body);if(!p.success)return res.status(400).json({error:'Valid email and password (12+ characters) required'});try{const u=await db.user.create({data:{email:p.data.email.toLowerCase(),passwordHash:await bcrypt.hash(p.data.password,12)}});res.status(201).json({user:safeUser(u),token:jwt.sign({sub:u.id},secret,{expiresIn:'2h'})})}catch{res.status(409).json({error:'Account could not be created'})}});
 app.post('/api/auth/login',async(req,res)=>{const p=z.object({email:z.string().email(),password:z.string().min(1)}).safeParse(req.body);if(!p.success)return res.status(400).json({error:'Invalid credentials'});const u=await db.user.findUnique({where:{email:p.data.email.toLowerCase()}});if(!u||!await bcrypt.compare(p.data.password,u.passwordHash))return res.status(401).json({error:'Invalid credentials'});res.json({user:safeUser(u),token:jwt.sign({sub:u.id},secret,{expiresIn:'2h'})})});
 app.post('/api/pairing-codes',auth,async(req,res)=>{const code=randomBytes(5).toString('hex').toUpperCase();await db.pairingCode.create({data:{ownerId:req.user.sub,codeHash:hash(code),expiresAt:new Date(Date.now()+5*60_000)}});res.status(201).json({code,expiresInSeconds:300})});
@@ -30,7 +50,7 @@ app.get('/api/devices/:id/telemetry',auth,async(req,res)=>{const device=await db
 app.get('/api/audit-logs',auth,async(req,res)=>{const rows=await db.auditLog.findMany({where:{ownerId:req.user.sub},orderBy:{createdAt:'desc'},take:100,select:{id:true,deviceId:true,action:true,createdAt:true}});res.json({logs:rows})});
 app.post('/api/devices/:id/consent',auth,async(req,res)=>{const p=z.object({location:z.boolean(),usage:z.boolean()}).safeParse(req.body);if(!p.success)return res.status(400).json({error:'Invalid consent settings'});const d=await db.device.updateMany({where:{id:req.params.id,ownerId:req.user.sub,revokedAt:null},data:{locationConsent:p.data.location,usageConsent:p.data.usage}});if(!d.count)return res.status(404).json({error:'Device not found'});await db.auditLog.create({data:{ownerId:req.user.sub,deviceId:req.params.id,action:'CONSENT_UPDATED'}});res.json({ok:true})});
 app.delete('/api/devices/:id',auth,async(req,res)=>{const d=await db.device.updateMany({where:{id:req.params.id,ownerId:req.user.sub,revokedAt:null},data:{revokedAt:new Date(),online:false}});if(!d.count)return res.status(404).json({error:'Device not found'});await db.auditLog.create({data:{ownerId:req.user.sub,deviceId:req.params.id,action:'DEVICE_REVOKED'}});res.json({ok:true})});
-const adminAuth=async(req,res,next)=>{try{const allow=(process.env.ADMIN_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);if(!allow.length)return res.status(503).json({error:'Admin access is not configured. Set ADMIN_EMAILS on the server.'});const user=await db.user.findUnique({where:{id:req.user.sub},select:{email:true}});if(!user||!allow.includes(user.email.toLowerCase()))return res.status(403).json({error:'Administrator access required'});next()}catch{return res.status(500).json({error:'Could not verify administrator access'})}};
+const adminAuth=(req,res,next)=>{if(req.user?.admin!==true||req.user?.scope!=='platform-admin')return res.status(403).json({error:'Administrator access required'});next()};
 app.get('/api/admin/overview',auth,adminAuth,async(req,res)=>{const [users,devices,online,telemetry,events]=await Promise.all([db.user.count(),db.device.count({where:{revokedAt:null}}),db.device.count({where:{revokedAt:null,online:true,lastSeenAt:{gte:new Date(Date.now()-2*60_000)}}}),db.telemetry.count(),db.auditLog.count()]);res.json({users,devices,online,offline:devices-online,telemetry,events})});
 app.get('/api/admin/users',auth,adminAuth,async(req,res)=>{const q=String(req.query.q||'').trim();const users=await db.user.findMany({where:q?{email:{contains:q,mode:'insensitive'}}:{},orderBy:{createdAt:'desc'},take:200,select:{id:true,email:true,createdAt:true,_count:{select:{devices:true}}}});res.json({users})});
 app.get('/api/admin/devices',auth,adminAuth,async(req,res)=>{const q=String(req.query.q||'').trim();const devices=await db.device.findMany({where:{...(req.query.includeRevoked==='true'?{}:{revokedAt:null}),...(q?{OR:[{name:{contains:q,mode:'insensitive'}},{model:{contains:q,mode:'insensitive'}},{owner:{email:{contains:q,mode:'insensitive'}}}]}:{})},orderBy:{createdAt:'desc'},take:300,select:{id:true,name:true,model:true,appVersion:true,batteryPercent:true,online:true,lastSeenAt:true,locationConsent:true,usageConsent:true,createdAt:true,revokedAt:true,owner:{select:{id:true,email:true}}}});res.json({devices})});
