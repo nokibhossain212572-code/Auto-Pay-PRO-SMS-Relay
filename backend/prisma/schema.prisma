@@ -1,6 +1,10 @@
-generator client { provider = "prisma-client-js" }
-datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
-
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
 model User {
   id String @id @default(cuid())
   email String @unique
@@ -12,7 +16,7 @@ model User {
 model Device {
   id String @id @default(cuid())
   ownerId String
-  owner User @relation(fields:[ownerId], references:[id], onDelete:Cascade)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   name String
   platform String @default("android")
   model String?
@@ -30,7 +34,7 @@ model Device {
 model PairingCode {
   id String @id @default(cuid())
   ownerId String
-  owner User @relation(fields:[ownerId], references:[id], onDelete:Cascade)
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   codeHash String @unique
   expiresAt DateTime
   usedAt DateTime?
@@ -39,7 +43,7 @@ model PairingCode {
 model Telemetry {
   id String @id @default(cuid())
   deviceId String
-  device Device @relation(fields:[deviceId], references:[id], onDelete:Cascade)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   kind String
   payload Json
   createdAt DateTime @default(now())
