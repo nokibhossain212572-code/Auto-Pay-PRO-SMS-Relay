@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "DeviceMonitorPro"
-include(":app", ":adminapp")
+include(":app")
