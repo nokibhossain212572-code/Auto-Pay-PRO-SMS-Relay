@@ -1,0 +1,55 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+
+model User {
+  id String @id @default(cuid())
+  email String @unique
+  passwordHash String
+  createdAt DateTime @default(now())
+  devices Device[]
+  pairingCodes PairingCode[]
+}
+model Device {
+  id String @id @default(cuid())
+  ownerId String
+  owner User @relation(fields:[ownerId], references:[id], onDelete:Cascade)
+  name String
+  platform String @default("android")
+  model String?
+  appVersion String?
+  batteryPercent Int?
+  online Boolean @default(false)
+  lastSeenAt DateTime?
+  locationConsent Boolean @default(false)
+  usageConsent Boolean @default(false)
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+  telemetry Telemetry[]
+  @@index([ownerId])
+}
+model PairingCode {
+  id String @id @default(cuid())
+  ownerId String
+  owner User @relation(fields:[ownerId], references:[id], onDelete:Cascade)
+  codeHash String @unique
+  expiresAt DateTime
+  usedAt DateTime?
+  createdAt DateTime @default(now())
+}
+model Telemetry {
+  id String @id @default(cuid())
+  deviceId String
+  device Device @relation(fields:[deviceId], references:[id], onDelete:Cascade)
+  kind String
+  payload Json
+  createdAt DateTime @default(now())
+  @@index([deviceId, createdAt])
+}
+model AuditLog {
+  id String @id @default(cuid())
+  ownerId String
+  deviceId String?
+  action String
+  createdAt DateTime @default(now())
+  @@index([ownerId, createdAt])
+}
