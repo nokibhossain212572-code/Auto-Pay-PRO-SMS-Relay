@@ -116,11 +116,6 @@ private fun DeviceMonitorApp() {
         if (!locationGranted) locationConsent = false
     }
 
-    fun saveSession(owner: String, device: String, id: String) {
-        ownerToken = owner; deviceToken = device; deviceId = id
-        store.edit().putString("owner_token", owner).putString("device_token", device).putString("device_id", id).apply()
-    }
-
     fun connectDevice() {
         if (busy || !agreed) return
         busy = true
@@ -237,32 +232,11 @@ private fun DeviceMonitorApp() {
                 } else {
                     item {
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Create account / Sign in", style = MaterialTheme.typography.titleLarge, color = Ink)
-                                OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(password, { password = it }, label = { Text("Password (12+ characters)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(enabled = !busy, onClick = { account(true) }) { Text("Create account") }
-                                    OutlinedButton(enabled = !busy, onClick = { account(false) }) { Text("Sign in") }
-                                }
-                                Text("After sign-in, this phone is registered to your account and appears in the platform admin device list.", fontSize = 12.sp, color = Color.Gray)
-                            }
-                        }
-                    }
-                } else {
-                    item {
-                        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Connected device", style = MaterialTheme.typography.titleLarge, color = Ink)
                                 Text(deviceModel())
                                 Text("Device ID: $deviceId", fontSize = 11.sp, color = Color.Gray)
                                 Button(onClick = { syncNow() }, enabled = !busy) { Text(if (busy) "Working…" else "SYNC NOW") }
-                                OutlinedButton(onClick = {
-                                    store.edit().clear().apply()
-                                    ownerToken = ""; deviceToken = ""; deviceId = ""
-                                    locationConsent = false; usageConsent = false
-                                    message = "Signed out on this phone. Previously shared records remain in the admin audit history."
-                                }) { Text("Sign out on this phone") }
                             }
                         }
                     }
@@ -271,7 +245,7 @@ private fun DeviceMonitorApp() {
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Location sharing", style = MaterialTheme.typography.titleMedium, color = Ink)
-                                Text("When enabled, the app sends the last location available from Android only when you press SYNC NOW. No hidden or continuous tracking.", fontSize = 12.sp, color = Color.Gray)
+                                Text("When enabled, the app sends the last available Android location only when you press SYNC NOW. No hidden or continuous tracking.", fontSize = 12.sp, color = Color.Gray)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(if (locationConsent) "Sharing approved" else "Not sharing")
                                     Switch(checked = locationConsent, enabled = !busy, onCheckedChange = { enabled ->
@@ -282,10 +256,12 @@ private fun DeviceMonitorApp() {
                                 Text("Android location permission: ${if (locationGranted) "Allowed" else "Not allowed"}", fontSize = 11.sp)
                             }
                         }
+                    }
+                    item {
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("App usage summary", style = MaterialTheme.typography.titleMedium, color = Ink)
-                                Text("When enabled, the top app package names and foreground minutes from the last 24 hours are sent only when you press SYNC NOW.", fontSize = 12.sp, color = Color.Gray)
+                                Text("When enabled, app package names and foreground minutes from the last 24 hours are sent only when you press SYNC NOW.", fontSize = 12.sp, color = Color.Gray)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(if (usageConsent) "Sharing approved" else "Not sharing")
                                     Switch(checked = usageConsent, enabled = !busy, onCheckedChange = { enabled ->
@@ -303,10 +279,11 @@ private fun DeviceMonitorApp() {
                         OutlinedButton(onClick = {
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) { request("/api/devices/$deviceId", "DELETE", token = deviceToken) }
+                                    withContext(Dispatchers.IO) { request("/api/devices/unpair", "POST", token = deviceToken) }
                                     store.edit().clear().apply()
-                                    ownerToken = ""; deviceToken = ""; deviceId = ""
-                                    message = "Device unpaired. The server will reject further uploads from this device."
+                                    ownerToken = ""; deviceToken = ""; deviceId = ""; agreed = false
+                                    locationConsent = false; usageConsent = false
+                                    message = "Device unpaired. It will stop sending data."
                                 } catch (e: Exception) { message = e.message ?: "Could not unpair device." }
                             }
                         }, enabled = !busy) { Text("UNPAIR THIS DEVICE") }
