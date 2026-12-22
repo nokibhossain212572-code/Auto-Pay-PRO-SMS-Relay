@@ -20,10 +20,10 @@ const safeUser=u=>({id:u.id,email:u.email});
 app.get('/health',(_,res)=>res.json({ok:true,service:'Device Monitor Pro API'}));
 const adminPinAttempts = new Map();
 app.post('/api/admin/login',(req,res)=>{
- const p=z.object({code:z.string().regex(/^\\d{6}$/)}).safeParse(req.body);
+ const p=z.object({code:z.string().regex(/^\d{6}$/)}).safeParse(req.body);
  if(!p.success)return res.status(400).json({error:'Enter your 6-digit administrator code'});
  const configured=process.env.ADMIN_ACCESS_CODE||'';
- if(!/^\\d{6}$/.test(configured))return res.status(503).json({error:'Admin code is not configured on the server'});
+ if(!/^\d{6}$/.test(configured))return res.status(503).json({error:'Admin code is not configured on the server'});
  const key=req.ip||req.socket.remoteAddress||'unknown';
  const now=Date.now(), state=adminPinAttempts.get(key)||{count:0,until:0};
  if(state.until>now)return res.status(429).json({error:'Too many attempts. Try again in 15 minutes.'});
