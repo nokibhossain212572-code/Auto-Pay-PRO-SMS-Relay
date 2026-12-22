@@ -236,19 +236,50 @@ private fun DeviceMonitorApp() {
 
     LaunchedEffect(deviceToken, usageConsent, usageGranted) { if (deviceToken.isNotBlank()) { configureUsageSync(context, usageConsent && usageGranted); syncNow() } }
 
+    if (shareDialog.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { shareDialog = ""; selectedShareText = "" },
+            title = { Text(if (shareDialog == "sms") "Share selected SMS" else "Share selected call details") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter only the details you want to share with the admin panel.")
+                    OutlinedTextField(value = selectedShareText, onValueChange = { selectedShareText = it.take(2000) }, label = { Text("Selected details") }, minLines = 3)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = selectedShareText.isNotBlank() && !busy && deviceToken.isNotBlank(), onClick = {
+                    val kind = if (shareDialog == "sms") "sms_shared" else "call_shared"
+                    val payload = selectedShareText
+                    shareDialog = ""
+                    scope.launch {
+                        busy = true
+                        try {
+                            withContext(Dispatchers.IO) {
+                                request("/api/devices/telemetry", "POST", JSONObject().put("kind", kind).put("content", payload), deviceToken)
+                            }
+                            message = "Selected details shared with admin."
+                        } catch (e: Exception) { message = e.message ?: "Sharing failed." }
+                        finally { busy = false; selectedShareText = "" }
+                    }
+                }) { Text("SHARE SELECTED") }
+            },
+            dismissButton = { TextButton(onClick = { shareDialog = ""; selectedShareText = "" }) { Text("CANCEL") } }
+        )
+    }
+
     MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFF68E0B0),
-            secondary = Color(0xFF8AB4F8),
-            background = Color(0xFF07130F),
-            surface = Color(0xFF10231B),
-            onSurface = Color(0xFFEAF7F0)
+        colorScheme = lightColorScheme(
+            primary = Color(0xFF087F5B),
+            secondary = Color(0xFF3867C8),
+            background = Color(0xFFF5F7F8),
+            surface = Color.White,
+            onSurface = Color(0xFF17212B)
         )
     ) {
-        val bg = Color(0xFF07130F)
-        val panel = Color(0xFF10231B)
-        val muted = Color(0xFFA4B9AE)
-        val mint = Color(0xFF68E0B0)
+        val bg = Color(0xFFF5F7F8)
+        val panel = Color.White
+        val muted = Color(0xFF687582)
+        val mint = Color(0xFF087F5B)
         Surface(Modifier.fillMaxSize(), color = bg) {
             LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp),
@@ -257,22 +288,22 @@ private fun DeviceMonitorApp() {
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(shape = RoundedCornerShape(15.dp), color = Color(0xFF173D2D), modifier = Modifier.size(46.dp)) {
+                            Surface(shape = RoundedCornerShape(15.dp), color = Color(0xFFE7F5EF), modifier = Modifier.size(46.dp)) {
                                 Box(contentAlignment = androidx.compose.ui.Alignment.Center) { Text("◈", color = mint, fontSize = 27.sp) }
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text("DEVICE MONITOR", color = Color.White, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.sp)
+                                Text("DEVICE MONITOR", color = Color(0xFF17212B), fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.sp)
                                 Text("PRO  •  DEVICE CONTROL", color = muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
                             }
                         }
-                        Surface(color = Color(0xFF173D2D), shape = RoundedCornerShape(30.dp)) {
+                        Surface(color = Color(0xFFE7F5EF), shape = RoundedCornerShape(30.dp)) {
                             Text(if (deviceToken.isBlank()) "NOT CONNECTED" else "● CONNECTED", color = mint, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
                     }
                 }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(if (deviceToken.isBlank()) "Connect your\ndevice securely." else "Your device.\nYour control.", color = Color.White, fontSize = 31.sp, lineHeight = 36.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text(if (deviceToken.isBlank()) "Connect your\ndevice securely." else "Your device.\nYour control.", color = Color(0xFF17212B), fontSize = 31.sp, lineHeight = 36.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         Text("A clear, consent-first dashboard for device connection and activity sharing.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
                     }
                 }
@@ -287,7 +318,7 @@ private fun DeviceMonitorApp() {
                                 Text("DEVICE OVERVIEW", color = mint, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                                 Text("LIVE STATUS", color = muted, fontSize = 9.sp, letterSpacing = 1.sp)
                             }
-                            Text(if (deviceToken.isBlank()) "Ready to connect" else deviceModel(), color = Color.White, fontSize = 21.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                            Text(if (deviceToken.isBlank()) "Ready to connect" else deviceModel(), color = Color(0xFF17212B), fontSize = 21.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                             Text(if (deviceToken.isBlank()) "Your device has not been linked yet." else "Device ID  •  $deviceId", color = muted, fontSize = 11.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 StatusTile("LOCATION", if (locationConsent && locationGranted) "ON" else "OFF", Modifier.weight(1f), mint)
@@ -306,12 +337,12 @@ private fun DeviceMonitorApp() {
                         Surface(shape = RoundedCornerShape(22.dp), color = panel, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("SECURE ENROLLMENT", color = mint, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                                Text("Connect this phone to your admin panel", color = Color.White, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text("Connect this phone to your admin panel", color = Color(0xFF17212B), fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                                 Text("After you agree, the app sends a random installation ID, device brand/model and app version. It does not collect IMEI.", color = muted, fontSize = 12.sp, lineHeight = 18.sp)
                                 Text("Location and app usage remain disabled until you separately enable them.", color = muted, fontSize = 12.sp, lineHeight = 18.sp)
                                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                     Checkbox(checked = agreed, onCheckedChange = { agreed = it }, enabled = !busy)
-                                    Text("I understand and agree to register this device.", color = Color.White, fontSize = 12.sp)
+                                    Text("I understand and agree to register this device.", color = Color(0xFF17212B), fontSize = 12.sp)
                                 }
                                 Button(onClick = { connectDevice() }, enabled = agreed && !busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                                     Text(if (busy) "CONNECTING…" else "CONNECT DEVICE  →", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(vertical = 5.dp))
@@ -354,10 +385,31 @@ private fun DeviceMonitorApp() {
                         )
                     }
                     item {
-                        Surface(color = Color(0xFF2B1B1B), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                        ShareCard("Camera permission", "Camera is available only for an action started visibly on this phone. No remote or background capture.", cameraGranted, if (cameraGranted) "Android permission allowed" else "Permission not granted", Color(0xFFB7791F), busy) { enabled ->
+                            if (enabled) cameraPermission.launch(CAMERA) else message = "Revoke camera access in Android Settings > Apps > Device Monitor Pro > Permissions."
+                        }
+                    }
+                    item {
+                        ShareCard("Notifications", "Allows this app to show its own status notifications. It does not read other apps' notifications.", notificationsGranted, if (notificationsGranted) "Android permission allowed" else "Permission not granted", Color(0xFF3867C8), busy) { enabled ->
+                            if (enabled && Build.VERSION.SDK_INT >= 33) notificationPermission.launch(POST_NOTIFICATIONS)
+                            else if (!enabled) message = "Revoke notifications in Android Settings > Apps > Device Monitor Pro > Notifications."
+                        }
+                    }
+                    item {
+                        ShareCard("Share selected SMS", "Only message text you manually choose and enter will be sent to the admin activity feed. No inbox reading.", false, "Manual owner selection", Color(0xFFB54778), busy) { enabled ->
+                            if (enabled) { shareDialog = "sms"; selectedShareText = "" }
+                        }
+                    }
+                    item {
+                        ShareCard("Share selected call details", "Share only call details you manually enter. No automatic call-log access or upload.", false, "Manual owner selection", Color(0xFFB7791F), busy) { enabled ->
+                            if (enabled) { shareDialog = "call"; selectedShareText = "" }
+                        }
+                    }
+                    item {
+                        Surface(color = Color(0xFFFFF1EF), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text("DEVICE MANAGEMENT", color = Color(0xFFFFB4A9), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                                Text("Disconnect this phone", color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text("DEVICE MANAGEMENT", color = Color(0xFFB42318), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Text("Disconnect this phone", color = Color(0xFF17212B), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                                 Text("Unpairing revokes this device connection and stops future sharing.", color = muted, fontSize = 12.sp)
                                 OutlinedButton(onClick = {
                                     scope.launch {
@@ -371,22 +423,22 @@ private fun DeviceMonitorApp() {
                                         } catch (e: Exception) { message = e.message ?: "Could not unpair device." }
                                     }
                                 }, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                                    Text("UNPAIR THIS DEVICE", color = Color(0xFFFFB4A9))
+                                    Text("UNPAIR THIS DEVICE", color = Color(0xFFB42318))
                                 }
                             }
                         }
                     }
                 }
                 item {
-                    Surface(color = Color(0xFF173D2D), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(color = Color(0xFFE7F5EF), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("●", color = mint, fontSize = 14.sp)
-                            Text(message, color = Color(0xFFE4F5EB), fontSize = 12.sp, lineHeight = 17.sp)
+                            Text(message, color = Color(0xFF17212B), fontSize = 12.sp, lineHeight = 17.sp)
                         }
                     }
                 }
                 item {
-                    Text("PRIVACY FIRST  •  You can stop sharing or unpair at any time. Camera and microphone are not remotely activated or recorded.", color = Color(0xFF789087), fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(horizontal = 3.dp, vertical = 4.dp))
+                    Text("PRIVACY FIRST  •  You can stop sharing or unpair at any time. Camera and microphone are not remotely activated or recorded.", color = Color(0xFF687582), fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(horizontal = 3.dp, vertical = 4.dp))
                 }
             }
         }
@@ -395,9 +447,9 @@ private fun DeviceMonitorApp() {
 
 @Composable
 private fun StatusTile(label: String, value: String, modifier: Modifier = Modifier, accent: Color) {
-    Surface(modifier = modifier, color = Color(0xFF193126), shape = RoundedCornerShape(13.dp)) {
+    Surface(modifier = modifier, color = Color(0xFFEAF3EF), shape = RoundedCornerShape(13.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, color = Color(0xFF9CB4A7), fontSize = 9.sp, letterSpacing = 1.sp)
+            Text(label, color = Color(0xFF687582), fontSize = 9.sp, letterSpacing = 1.sp)
             Text(value, color = accent, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
@@ -408,12 +460,12 @@ private fun ShareCard(title: String, subtitle: String, enabled: Boolean, permiss
     Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF10231B), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(title, color = Color.White, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                Text(title, color = Color(0xFF17212B), fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                 Switch(checked = enabled, onCheckedChange = onToggle, enabled = !busy)
             }
-            Text(subtitle, color = Color(0xFFA4B9AE), fontSize = 12.sp, lineHeight = 18.sp)
+            Text(subtitle, color = Color(0xFF687582), fontSize = 12.sp, lineHeight = 18.sp)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Surface(color = Color(0xFF193126), shape = RoundedCornerShape(30.dp)) {
+                Surface(color = Color(0xFFEAF3EF), shape = RoundedCornerShape(30.dp)) {
                     Text(permission, color = accent, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
                 Text(if (enabled) "SHARING ON" else "SHARING OFF", color = if (enabled) accent else Color(0xFF9AA8A0), fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
