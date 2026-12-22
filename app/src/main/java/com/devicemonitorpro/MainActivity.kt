@@ -282,7 +282,7 @@ private fun DeviceMonitorApp() {
         val mint = Color(0xFF087F5B)
         Surface(Modifier.fillMaxSize(), color = bg) {
             LazyColumn(
-                Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp),
+                Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 item {
@@ -350,8 +350,8 @@ private fun DeviceMonitorApp() {
                             }
                         }
                     }
-                } else {
-                    item {
+                }
+                item {
                         Text("PRIVACY & SHARING CONTROLS", color = mint, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     }
                     item {
@@ -397,15 +397,15 @@ private fun DeviceMonitorApp() {
                     }
                     item {
                         ShareCard("Share selected SMS", "Only message text you manually choose and enter will be sent to the admin activity feed. No inbox reading.", false, "Manual owner selection", Color(0xFFB54778), busy) { enabled ->
-                            if (enabled) { shareDialog = "sms"; selectedShareText = "" }
+                            if (enabled && deviceToken.isNotBlank()) { shareDialog = "sms"; selectedShareText = "" } else message = "Connect this device before sharing selected SMS."
                         }
                     }
                     item {
                         ShareCard("Share selected call details", "Share only call details you manually enter. No automatic call-log access or upload.", false, "Manual owner selection", Color(0xFFB7791F), busy) { enabled ->
-                            if (enabled) { shareDialog = "call"; selectedShareText = "" }
+                            if (enabled && deviceToken.isNotBlank()) { shareDialog = "call"; selectedShareText = "" } else message = "Connect this device before sharing selected call details."
                         }
                     }
-                    item {
+                    if (deviceToken.isNotBlank()) item {
                         Surface(color = Color(0xFFFFF1EF), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text("DEVICE MANAGEMENT", color = Color(0xFFB42318), fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
@@ -428,7 +428,6 @@ private fun DeviceMonitorApp() {
                             }
                         }
                     }
-                }
                 item {
                     Surface(color = Color(0xFFE7F5EF), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -457,7 +456,7 @@ private fun StatusTile(label: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 private fun ShareCard(title: String, subtitle: String, enabled: Boolean, permission: String, accent: Color, busy: Boolean, onToggle: (Boolean) -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF10231B), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(title, color = Color(0xFF17212B), fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
