@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -83,6 +86,7 @@ private fun deviceModel() = "${Build.MANUFACTURER} ${Build.MODEL}".take(120)
 private fun DeviceMonitorApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val store = remember { prefs(context) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -95,6 +99,17 @@ private fun DeviceMonitorApp() {
     var usageGranted by remember { mutableStateOf(hasUsage(context)) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Create an account or sign in to register this device.") }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                locationGranted = hasLocation(context)
+                usageGranted = hasUsage(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         locationGranted = hasLocation(context)
@@ -194,6 +209,8 @@ private fun DeviceMonitorApp() {
             finally { busy = false }
         }
     }
+
+    LaunchedEffect(deviceToken) { if (deviceToken.isNotBlank()) syncNow() }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Green, background = Canvas)) {
         Surface(Modifier.fillMaxSize(), color = Canvas) {
