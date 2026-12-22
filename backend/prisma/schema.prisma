@@ -15,8 +15,9 @@ model User {
 }
 model Device {
   id String @id @default(cuid())
-  ownerId String
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId String?
+  owner User? @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  installationId String? @unique
   name String
   platform String @default("android")
   model String?
