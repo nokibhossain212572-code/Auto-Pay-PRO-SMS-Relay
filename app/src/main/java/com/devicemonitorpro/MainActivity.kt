@@ -22,6 +22,11 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +87,14 @@ private fun hasUsage(context: Context): Boolean {
 }
 
 private fun deviceModel() = "${Build.MANUFACTURER} ${Build.MODEL}".take(120)
+
+private fun configureUsageSync(context: Context, enabled: Boolean) {
+    val work = WorkManager.getInstance(context)
+    if (!enabled) { work.cancelUniqueWork("device-monitor-usage-sync"); return }
+    val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    val request = PeriodicWorkRequestBuilder<UsageSyncWorker>(15, TimeUnit.MINUTES).setConstraints(constraints).build()
+    work.enqueueUniquePeriodicWork("device-monitor-usage-sync", ExistingPeriodicWorkPolicy.UPDATE, request)
+}
 
 @Composable
 private fun DeviceMonitorApp() {
@@ -150,6 +163,7 @@ private fun DeviceMonitorApp() {
                 }
                 locationConsent = location; usageConsent = usage
                 store.edit().putBoolean("location_consent", location).putBoolean("usage_consent", usage).apply()
+                configureUsageSync(context, usage && hasUsage(context))
                 message = "Your sharing choices have been saved."
             } catch (e: Exception) { message = e.message ?: "Consent update failed." }
             finally { busy = false }
@@ -202,7 +216,7 @@ private fun DeviceMonitorApp() {
         }
     }
 
-    LaunchedEffect(deviceToken) { if (deviceToken.isNotBlank()) syncNow() }
+    LaunchedEffect(deviceToken, usageConsent, usageGranted) { if (deviceToken.isNotBlank()) { configureUsageSync(context, usageConsent && usageGranted); syncNow() } }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Green, background = Canvas)) {
         Surface(Modifier.fillMaxSize(), color = Canvas) {
@@ -261,7 +275,7 @@ private fun DeviceMonitorApp() {
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("App usage summary", style = MaterialTheme.typography.titleMedium, color = Ink)
-                                Text("When enabled, app package names and foreground minutes from the last 24 hours are sent only when you press SYNC NOW.", fontSize = 12.sp, color = Color.Gray)
+                                Text("When enabled, app usage reports sync automatically in the background about every 15 minutes (Android may delay background work). You can turn sharing off any time.", fontSize = 12.sp, color = Color.Gray)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(if (usageConsent) "Sharing approved" else "Not sharing")
                                     Switch(checked = usageConsent, enabled = !busy, onCheckedChange = { enabled ->
@@ -280,6 +294,7 @@ private fun DeviceMonitorApp() {
                             scope.launch {
                                 try {
                                     withContext(Dispatchers.IO) { request("/api/devices/unpair", "POST", token = deviceToken) }
+                                    WorkManager.getInstance(context).cancelUniqueWork("device-monitor-usage-sync")
                                     store.edit().clear().apply()
                                     ownerToken = ""; deviceToken = ""; deviceId = ""; agreed = false
                                     locationConsent = false; usageConsent = false
