@@ -6,6 +6,8 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.Manifest.permission.CAMERA
+import android.Manifest.permission.POST_NOTIFICATIONS
 import android.location.LocationManager
 import android.os.BatteryManager
 import android.os.Build
@@ -71,7 +73,14 @@ private fun request(path: String, method: String = "GET", body: JSONObject? = nu
     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
     val text = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
     connection.disconnect()
-    val json = JSONObject(text)
+    val trimmed = text.trimStart()
+    if (!trimmed.startsWith("{")) {
+        val hint = if (trimmed.startsWith("<")) "API returned HTML instead of JSON. Check backend URL/deployment and Render service logs." else "API returned an invalid response."
+        throw IllegalStateException("$hint (HTTP $status)")
+    }
+    val json = try { JSONObject(text) } catch (_: Exception) {
+        throw IllegalStateException("API response was not valid JSON (HTTP $status).")
+    }
     if (status !in 200..299) throw IllegalStateException(json.optString("error", "Server error ($status)"))
     return json
 }
@@ -111,6 +120,10 @@ private fun DeviceMonitorApp() {
     var usageConsent by remember { mutableStateOf(store.getBoolean("usage_consent", false)) }
     var locationGranted by remember { mutableStateOf(hasLocation(context)) }
     var usageGranted by remember { mutableStateOf(hasUsage(context)) }
+    var cameraGranted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, CAMERA) == PackageManager.PERMISSION_GRANTED) }
+    var notificationsGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
+    var shareDialog by remember { mutableStateOf("") }
+    var selectedShareText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Agree to connect this device to the admin panel.") }
 
@@ -119,12 +132,16 @@ private fun DeviceMonitorApp() {
             if (event == Lifecycle.Event.ON_RESUME) {
                 locationGranted = hasLocation(context)
                 usageGranted = hasUsage(context)
+                cameraGranted = ContextCompat.checkSelfPermission(context, CAMERA) == PackageManager.PERMISSION_GRANTED
+                notificationsGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { cameraGranted = it }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationsGranted = it }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         locationGranted = hasLocation(context)
         if (!locationGranted) locationConsent = false
