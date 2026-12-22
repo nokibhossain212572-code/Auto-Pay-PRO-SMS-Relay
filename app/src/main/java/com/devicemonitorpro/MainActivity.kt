@@ -217,7 +217,24 @@ private fun DeviceMonitorApp() {
                     Text("Your devices, clearly connected.", color = Ink, fontSize = 27.sp)
                     Text("Transparent, owner-approved device sharing.", color = Color.DarkGray)
                 }
-                if (ownerToken.isBlank() || deviceToken.isBlank()) {
+                if (deviceToken.isBlank()) {
+                    item {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Connect this device", style = MaterialTheme.typography.titleLarge, color = Ink)
+                                Text("After you agree, a random installation ID, phone brand/model and app version will be sent to the administrator. IMEI is not collected.", fontSize = 13.sp, color = Color.DarkGray)
+                                Text("Location and app usage stay off unless you separately enable them.", fontSize = 12.sp, color = Color.Gray)
+                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Checkbox(checked = agreed, onCheckedChange = { agreed = it }, enabled = !busy)
+                                    Text("I understand and agree to register this device.")
+                                }
+                                Button(onClick = { connectDevice() }, enabled = agreed && !busy, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (busy) "Connecting…" else "CONNECT & AGREE")
+                                }
+                            }
+                        }
+                    }
+                } else {
                     item {
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -286,7 +303,7 @@ private fun DeviceMonitorApp() {
                         OutlinedButton(onClick = {
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) { request("/api/devices/$deviceId", "DELETE", token = ownerToken) }
+                                    withContext(Dispatchers.IO) { request("/api/devices/$deviceId", "DELETE", token = deviceToken) }
                                     store.edit().clear().apply()
                                     ownerToken = ""; deviceToken = ""; deviceId = ""
                                     message = "Device unpaired. The server will reject further uploads from this device."
