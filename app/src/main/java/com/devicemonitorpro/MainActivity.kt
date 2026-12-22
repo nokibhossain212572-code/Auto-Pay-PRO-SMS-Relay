@@ -35,6 +35,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private const val API = "https://device-monitor-pro-api.onrender.com"
@@ -88,9 +89,8 @@ private fun DeviceMonitorApp() {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val store = remember { prefs(context) }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var ownerToken by remember { mutableStateOf(store.getString("owner_token", "") ?: "") }
+    var ownerToken by remember { mutableStateOf("") }
+    var agreed by remember { mutableStateOf(false) }
     var deviceToken by remember { mutableStateOf(store.getString("device_token", "") ?: "") }
     var deviceId by remember { mutableStateOf(store.getString("device_id", "") ?: "") }
     var locationConsent by remember { mutableStateOf(store.getBoolean("location_consent", false)) }
@@ -98,7 +98,7 @@ private fun DeviceMonitorApp() {
     var locationGranted by remember { mutableStateOf(hasLocation(context)) }
     var usageGranted by remember { mutableStateOf(hasUsage(context)) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Create an account or sign in to register this device.") }
+    var message by remember { mutableStateOf("Agree to connect this device to the admin panel.") }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -121,40 +121,37 @@ private fun DeviceMonitorApp() {
         store.edit().putString("owner_token", owner).putString("device_token", device).putString("device_id", id).apply()
     }
 
-    fun account(register: Boolean) {
-        if (email.isBlank() || password.length < 12) {
-            message = "Enter a valid email and a password of at least 12 characters."
-            return
-        }
+    fun connectDevice() {
+        if (busy || !agreed) return
         busy = true
         scope.launch {
             try {
+                var installId = store.getString("installation_id", null)
+                if (installId.isNullOrBlank()) {
+                    installId = UUID.randomUUID().toString()
+                    store.edit().putString("installation_id", installId).apply()
+                }
                 val result = withContext(Dispatchers.IO) {
-                    request(if (register) "/api/auth/register" else "/api/auth/login", "POST",
-                        JSONObject().put("email", email.trim()).put("password", password))
+                    request("/api/devices/register", "POST",
+                        JSONObject().put("installationId", installId)
+                            .put("name", "Device Monitor - " + Build.MODEL).put("model", deviceModel()).put("appVersion", BuildConfig.VERSION_NAME))
                 }
-                val token = result.getString("token")
-                val enrolled = withContext(Dispatchers.IO) {
-                    val body = JSONObject().put("name", "Device Monitor - ${Build.MODEL}".take(80))
-                        .put("model", deviceModel()).put("appVersion", BuildConfig.VERSION_NAME)
-                    val device = request("/api/devices/enroll", "POST", body, token)
-                    Triple(token, device.getString("deviceToken"), device.getJSONObject("device").getString("id"))
-                }
-                saveSession(enrolled.first, enrolled.second, enrolled.third)
-                message = "This phone is registered and connected to the platform."
+                deviceToken = result.getString("deviceToken")
+                deviceId = result.getJSONObject("device").getString("id")
+                store.edit().putString("device_token", deviceToken).putString("device_id", deviceId).putBoolean("enrollment_agreed", true).apply()
+                message = "Device connected successfully."
             } catch (e: Exception) { message = e.message ?: "Could not connect to server." }
             finally { busy = false }
         }
     }
-
     fun updateConsent(location: Boolean, usage: Boolean) {
-        if (ownerToken.isBlank() || deviceId.isBlank()) return
+        if (deviceToken.isBlank() || deviceId.isBlank()) return
         busy = true
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    request("/api/devices/$deviceId/consent", "POST",
-                        JSONObject().put("location", location).put("usage", usage), ownerToken)
+                    request("/api/devices/consent", "POST",
+                        JSONObject().put("location", location).put("usage", usage), deviceToken)
                 }
                 locationConsent = location; usageConsent = usage
                 store.edit().putBoolean("location_consent", location).putBoolean("usage_consent", usage).apply()
