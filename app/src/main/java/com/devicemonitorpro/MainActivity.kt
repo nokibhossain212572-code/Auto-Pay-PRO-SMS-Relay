@@ -106,14 +106,6 @@ private fun DeviceMonitorApp() {
         store.edit().putString("owner_token", owner).putString("device_token", device).putString("device_id", id).apply()
     }
 
-    fun enroll(owner: String) {
-        val body = JSONObject().put("name", "Device Monitor - ${Build.MODEL}".take(80))
-            .put("model", deviceModel()).put("appVersion", BuildConfig.VERSION_NAME)
-        val result = request("/api/devices/enroll", "POST", body, owner)
-        saveSession(owner, result.getString("deviceToken"), result.getJSONObject("device").getString("id"))
-        message = "This phone is registered and connected to the platform."
-    }
-
     fun account(register: Boolean) {
         if (email.isBlank() || password.length < 12) {
             message = "Enter a valid email and a password of at least 12 characters."
@@ -127,7 +119,14 @@ private fun DeviceMonitorApp() {
                         JSONObject().put("email", email.trim()).put("password", password))
                 }
                 val token = result.getString("token")
-                withContext(Dispatchers.IO) { enroll(token) }
+                val enrolled = withContext(Dispatchers.IO) {
+                    val body = JSONObject().put("name", "Device Monitor - ${Build.MODEL}".take(80))
+                        .put("model", deviceModel()).put("appVersion", BuildConfig.VERSION_NAME)
+                    val device = request("/api/devices/enroll", "POST", body, token)
+                    Triple(token, device.getString("deviceToken"), device.getJSONObject("device").getString("id"))
+                }
+                saveSession(enrolled.first, enrolled.second, enrolled.third)
+                message = "This phone is registered and connected to the platform."
             } catch (e: Exception) { message = e.message ?: "Could not connect to server." }
             finally { busy = false }
         }
